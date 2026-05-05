@@ -10,16 +10,36 @@ pipeline {
     stage('Install & Build Client') {
       steps {
         dir('client') {
-          sh 'npm ci'
-          sh 'npm run build || true'
+          script {
+            if (isUnix()) {
+              sh 'npm ci'
+            } else {
+              bat 'npm ci'
+            }
+
+            // Build failures are non-blocking for this stage.
+            int buildStatus = isUnix()
+              ? sh(script: 'npm run build', returnStatus: true)
+              : bat(script: 'npm run build', returnStatus: true)
+            if (buildStatus != 0) {
+              echo "Client build failed with exit code ${buildStatus}; continuing as configured."
+            }
+          }
         }
       }
     }
     stage('Test Server') {
       steps {
         dir('server') {
-          sh 'npm ci'
-          sh 'npm test'
+          script {
+            if (isUnix()) {
+              sh 'npm ci'
+              sh 'npm test'
+            } else {
+              bat 'npm ci'
+              bat 'npm test'
+            }
+          }
         }
       }
     }
@@ -27,7 +47,11 @@ pipeline {
       steps {
         script {
           def tag = env.BRANCH_NAME ?: 'latest'
-          sh "docker build -t ${env.REGISTRY}/${env.IMAGE}:${tag} ."
+          if (isUnix()) {
+            sh "docker build -t ${env.REGISTRY}/${env.IMAGE}:${tag} ."
+          } else {
+            bat "docker build -t ${env.REGISTRY}/${env.IMAGE}:${tag} ."
+          }
         }
       }
     }
@@ -37,15 +61,26 @@ pipeline {
         withCredentials([usernamePassword(credentialsId: 'DOCKERHUB_CREDENTIALS', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
           script {
             def tag = env.BRANCH_NAME ?: 'latest'
-            sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
-            sh "docker push ${env.REGISTRY}/${env.IMAGE}:${tag}"
+            if (isUnix()) {
+              sh 'echo $DOCKER_PASS | docker login -u $DOCKER_USER --password-stdin'
+              sh "docker push ${env.REGISTRY}/${env.IMAGE}:${tag}"
+            } else {
+              bat 'echo %DOCKER_PASS% | docker login -u %DOCKER_USER% --password-stdin'
+              bat "docker push ${env.REGISTRY}/${env.IMAGE}:${tag}"
+            }
           }
         }
       }
     }
     stage('Deploy') {
       steps {
-        sh 'docker compose up -d --build'
+        script {
+          if (isUnix()) {
+            sh 'docker compose up -d --build'
+          } else {
+            bat 'docker compose up -d --build'
+          }
+        }
       }
     }
   }
