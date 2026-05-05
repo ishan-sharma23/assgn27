@@ -7,37 +7,15 @@ pipeline {
         checkout scm
       }
     }
-    stage('Install and Build') {
+    stage('Run in Docker') {
       steps {
         script {
-          dir('client') {
-            if (isUnix()) {
-              sh 'npm install'
-              sh 'npm run build'
-            } else {
-              bat 'npm install'
-              bat 'npm run build'
-            }
-          }
-          dir('server') {
-            if (isUnix()) {
-              sh 'npm install'
-            } else {
-              bat 'npm install'
-            }
-          }
-        }
-      }
-    }
-    stage('Run Server') {
-      steps {
-        dir('server') {
-          script {
-            if (isUnix()) {
-              sh 'node -e "require(\'./server\'); setTimeout(function(){ process.exit(0); }, 5000)"'
-            } else {
-              bat 'node -e "require(\'./server\'); setTimeout(function(){ process.exit(0); }, 5000)"'
-            }
+          if (isUnix()) {
+            sh 'docker compose up -d --build'
+            sh 'docker compose ps'
+          } else {
+            bat 'docker compose up -d --build'
+            bat 'docker compose ps'
           }
         }
       }
